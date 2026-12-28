@@ -71,15 +71,15 @@ index 51c0242..caa704c 100644
 --- a/smarttubetv/build.gradle
 +++ b/smarttubetv/build.gradle
 @@ -185,6 +185,14 @@ android {
-             versionNameSuffix "-mobile.22"
+             versionNameSuffix "-mobile.23"
              matchingFallbacks = ['ststable']
          }
 +        stpattv {
 +            applicationId "app.smarttube.pattv"
 +            minSdkVersion 23
 +            targetSdkVersion project.properties.compileSdkVersion
-+            versionCode 3020
-+            versionNameSuffix "-tv.20"
++            versionCode 3021
++            versionNameSuffix "-tv.21"
 +            matchingFallbacks = ['ststable']
 +        }
      }

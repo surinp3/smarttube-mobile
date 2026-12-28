@@ -1,0 +1,65 @@
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/common/models/gen/CommonHelper.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/common/models/gen/CommonHelper.kt
+index 01d79fd..ca7c28c 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/common/models/gen/CommonHelper.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/common/models/gen/CommonHelper.kt
+@@ -24,6 +24,25 @@ private const val STATUS_STYLE_LIVE = "BADGE_STYLE_TYPE_LIVE_NOW"
+ 
+ ///////////
+ 
++// The player dialog receives plain text. Keep the destination when YouTube displays a title or abbreviated URL.
++private val descriptionTime = Regex("""\d+:\d\d(?::\d\d)?""")
++internal fun TextItem.getVideoDescription() = runs?.joinToString("") { run ->
++    val label = run?.text ?: run?.emoji?.getText().orEmpty()
++    val endpoint = run?.navigationEndpoint
++    val id = endpoint?.getVideoId()
++    val start = endpoint?.getStartTimeSeconds()
++    when {
++        id == null || descriptionTime.matches(label.trim()) -> label
++        else -> {
++            val url = "https://youtu.be/$id" + (start?.let { "?t=$it" } ?: "")
++            when {
++                label.trim().startsWith("http", ignoreCase = true) || label.isBlank() -> url
++                else -> "$label ($url)"
++            }
++        }
++    }
++} ?: getText()
++
+ internal fun TextItem.getText() = runs?.joinToString("") { it?.text ?: it?.emoji?.getText() ?: "" } ?: simpleText ?: content
+ internal fun TextItem.getAccessibilityLabel() = accessibility?.accessibilityData?.label
+ 
+@@ -211,7 +230,7 @@ internal fun TileItem.getFeedbackTokens() = getMenu()?.getFeedbackTokens()
+ internal fun TileItem.getEngagementPanelEndpoint() = onLongPressCommand?.showEngagementPanelEndpoint
+ internal fun TileItem.isLive() = BADGE_STYLE_LIVE == getBadgeStyle()
+ internal fun TileItem.getContentType() = contentType
+-internal fun TileItem.getRichTextTileText() = header?.richTextTileHeaderRenderer?.textContent?.get(0)?.getText()
++internal fun TileItem.getRichTextTileText() = header?.richTextTileHeaderRenderer?.textContent?.firstOrNull()?.getVideoDescription()
+ internal fun TileItem.getContinuationToken() = onSelectCommand?.getContinuations()?.getContinuationToken()
+ internal fun TileItem.isUpcoming() = BADGE_STYLE_UPCOMING == getBadgeStyle()
+ internal fun TileItem.isMovie() = STATUS_STYLE_MOVIE == getStatusStyle() && getVideoId() == null // a movie has browseId instead of videoId
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/gen/WatchNextHelper.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/gen/WatchNextHelper.kt
+index 7692924..a7bbe74 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/gen/WatchNextHelper.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/gen/WatchNextHelper.kt
+@@ -197,7 +197,7 @@ internal fun EngagementPanel.getViews(): String? = getDescriptionHeader()?.views
+ internal fun EngagementPanel.getPublishDate(): String? = getDescriptionHeader()?.publishDate?.getText()
+ internal fun EngagementPanel.getBrowseId(): String? = getDescriptionHeader()?.channelNavigationEndpoint?.getBrowseId()
+ internal fun EngagementPanel.getLikeCount(): String? = getDescriptionHeader()?.factoid?.firstOrNull()?.getValue()
+-internal fun EngagementPanel.getDescriptionText(): String? = getDescriptionBody()?.descriptionBodyText?.getText()
++internal fun EngagementPanel.getDescriptionText(): String? = getDescriptionBody()?.descriptionBodyText?.getVideoDescription()
+ internal fun EngagementPanel.getThumbnails(): ThumbnailItem? = getHeader()?.image
+ internal fun EngagementPanel.getSubscribersCount(): String? = getHeader()?.subtitle?.getText()?.split(YouTubeHelper.TEXT_DELIM_ALT)?.last()
+ internal fun EngagementPanel.getMenuItems() = engagementPanelSectionListRenderer?.content?.listViewModel?.listItems
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/impl/MediaItemMetadataImpl.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/impl/MediaItemMetadataImpl.kt
+index 2cad49f..c0b4a92 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/impl/MediaItemMetadataImpl.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/impl/MediaItemMetadataImpl.kt
+@@ -97,7 +97,7 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
+     }
+     private val videoDescription by lazy {
+         descriptionPanel?.getDescriptionText() ?:
+-        videoMetadata?.description?.getText() ?:
++        videoMetadata?.description?.getVideoDescription() ?:
+         // Scroll to the end till we find description tile
+         suggestionList?.lastOrNull()?.shelf?.getItemWrappers()?.firstOrNull()?.getDescriptionText()
+     }

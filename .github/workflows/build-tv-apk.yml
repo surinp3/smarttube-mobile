@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'tv.patch'
+      - 'description-touch.patch'
+      - 'description-media.patch'
       - 'updater.patch'
       - 'updater-shared.patch'
       - 'tests/fixtures/**'
@@ -27,6 +29,8 @@ on:
     branches: [main]
     paths:
       - 'tv.patch'
+      - 'description-touch.patch'
+      - 'description-media.patch'
       - 'updater.patch'
       - 'updater-shared.patch'
       - 'tests/fixtures/**'
@@ -96,6 +100,10 @@ jobs:
           git -C upstream apply ../rumble-tv.patch
           git -C upstream apply --check ../tv-home-badges.patch
           git -C upstream apply ../tv-home-badges.patch
+          git -C upstream/MediaServiceCore apply --check ../../description-media.patch
+          git -C upstream/MediaServiceCore apply ../../description-media.patch
+          git -C upstream apply --check ../description-touch.patch
+          git -C upstream apply ../description-touch.patch
           chmod +x upstream/gradlew
 
       - name: Set up Java 11
@@ -169,13 +177,13 @@ jobs:
         working-directory: upstream
         run: ./gradlew :common:testStstableDebugUnitTest --tests '*SessionLoadControlTest' --tests '*PreferredNewsRequestTest' --tests '*PreferredNewsFeedTest' --stacktrace
 
-      - name: Verify Rumble news filtering
+      - name: Verify description links and Rumble news filtering
         working-directory: upstream
-        run: ./gradlew :smarttubetv:testStmobileDebugUnitTest --tests '*PreferredRumbleNewsTest' --stacktrace
+        run: ./gradlew :smarttubetv:testStmobileDebugUnitTest --tests '*PreferredRumbleNewsTest' --tests '*DescriptionVideoTest' --stacktrace
 
       - name: Verify TV player suggestions and remote control
         working-directory: upstream
-        run: ./gradlew :smarttubetv:testStpattvDebugUnitTest --tests '*TvPlayerSuggestionsTest' --tests '*LegacyUpgradeTest' --tests '*RumbleTvRemoteTest' --stacktrace
+        run: ./gradlew :smarttubetv:testStpattvDebugUnitTest --tests '*TvPlayerSuggestionsTest' --tests '*LegacyUpgradeTest' --tests '*RumbleTvRemoteTest' --tests '*DescriptionVideoTest' --stacktrace
 
       - name: Build all Google TV ARM architectures
         working-directory: upstream
@@ -201,15 +209,15 @@ jobs:
           test -n "$apk_arm64"
           test -n "$apk_universal"
           if [ "$SIGNED_BUILD" = 'true' ]; then
-            cp "$apk_armv7" output/SmartTube-Pat-TV-v20-ARMv7.apk
-            cp "$apk_arm64" output/SmartTube-Pat-TV-v20-ARM64.apk
-            cp "$apk_universal" output/SmartTube-Pat-TV-v20-Universal.apk
-            echo 'APK_ARTIFACT_NAME=SmartTube-Pat-TV-v20-SIGNED-APKs' >> "$GITHUB_ENV"
+            cp "$apk_armv7" output/SmartTube-Pat-TV-v21-ARMv7.apk
+            cp "$apk_arm64" output/SmartTube-Pat-TV-v21-ARM64.apk
+            cp "$apk_universal" output/SmartTube-Pat-TV-v21-Universal.apk
+            echo 'APK_ARTIFACT_NAME=SmartTube-Pat-TV-v21-SIGNED-APKs' >> "$GITHUB_ENV"
           else
-            cp "$apk_armv7" output/SmartTube-Pat-TV-v20-ARMv7-DEBUG-TEST-ONLY.apk
-            cp "$apk_arm64" output/SmartTube-Pat-TV-v20-ARM64-DEBUG-TEST-ONLY.apk
-            cp "$apk_universal" output/SmartTube-Pat-TV-v20-Universal-DEBUG-TEST-ONLY.apk
-            echo 'APK_ARTIFACT_NAME=SmartTube-Pat-TV-v20-DEBUG-TEST-ONLY' >> "$GITHUB_ENV"
+            cp "$apk_armv7" output/SmartTube-Pat-TV-v21-ARMv7-DEBUG-TEST-ONLY.apk
+            cp "$apk_arm64" output/SmartTube-Pat-TV-v21-ARM64-DEBUG-TEST-ONLY.apk
+            cp "$apk_universal" output/SmartTube-Pat-TV-v21-Universal-DEBUG-TEST-ONLY.apk
+            echo 'APK_ARTIFACT_NAME=SmartTube-Pat-TV-v21-DEBUG-TEST-ONLY' >> "$GITHUB_ENV"
           fi
           file output/*.apk
 
@@ -230,21 +238,21 @@ jobs:
       - name: Download production-signed TV APK
         uses: actions/download-artifact@v4
         with:
-          name: SmartTube-Pat-TV-v20-SIGNED-APKs
+          name: SmartTube-Pat-TV-v21-SIGNED-APKs
           path: output
       - name: Verify package, version, architectures and production signature
         run: |
           tools="$(find "${ANDROID_HOME:?}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           expected_cert=98a5237751cecd7af6dc8e20761bbf67527ef4e1ee581f1125c0529d2537f2ba
           for variant in ARMv7 ARM64 Universal; do
-            apk="output/SmartTube-Pat-TV-v20-${variant}.apk"
+            apk="output/SmartTube-Pat-TV-v21-${variant}.apk"
             cert="$("$tools/apksigner" verify --print-certs "$apk")"
             printf '%s\n' "$cert"
             actual_cert="$(grep -Ei 'signer.*certificate.*sha-?256.*(digest|fingerprint)' <<< "$cert" \
               | sed -E 's/.*[[:space:]]([a-fA-F0-9:]{64,95})[[:space:]]*$/\1/' | tr -d ':' | tr '[:upper:]' '[:lower:]' | sort -u)"
             test "$actual_cert" = "$expected_cert"
             badging="$("$tools/aapt" dump badging "$apk")"
-            grep -F "package: name='app.smarttube.pattv' versionCode='3020' versionName='32.69-tv.20'" <<< "$badging"
+            grep -F "package: name='app.smarttube.pattv' versionCode='3021' versionName='32.69-tv.21'" <<< "$badging"
             case "$variant" in
               ARMv7) grep -Ex "native-code: 'armeabi-v7a'[[:space:]]*" <<< "$badging" ;;
               ARM64) grep -Ex "native-code: 'arm64-v8a'[[:space:]]*" <<< "$badging" ;;
@@ -258,15 +266,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view tv-v20 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo 'tv-v20 is already published; increment the TV version for the next release.'
+          if gh release view tv-v21 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'tv-v21 is already published; increment the TV version for the next release.'
           else
-            gh release create tv-v20 \
-              output/SmartTube-Pat-TV-v20-ARMv7.apk \
-              output/SmartTube-Pat-TV-v20-ARM64.apk \
-              output/SmartTube-Pat-TV-v20-Universal.apk \
+            gh release create tv-v21 \
+              output/SmartTube-Pat-TV-v21-ARMv7.apk \
+              output/SmartTube-Pat-TV-v21-ARM64.apk \
+              output/SmartTube-Pat-TV-v21-Universal.apk \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title 'SmartTube Pat TV v20 - Home-only video source logos' \
-              --notes 'Shows YouTube and Rumble source logos at the top left of video thumbnails on Home only. Keeps the separate YouTube and Rumble pages uncluttered and retains the watched-video focus fix.' \
+              --title 'SmartTube Pat TV v21 - Open YouTube description links in the player' \
+              --notes 'YouTube video links in descriptions now open directly in SmartTube, including timestamped links, Shorts and live videos.' \
               --latest=false
           fi

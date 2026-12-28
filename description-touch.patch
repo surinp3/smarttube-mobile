@@ -1,0 +1,1012 @@
+diff --git a/common/src/main/java/com/liskovsoft/smartyoutubetv2/common/misc/MotherActivity.java b/common/src/main/java/com/liskovsoft/smartyoutubetv2/common/misc/MotherActivity.java
+index db238d5..88f2c01 100644
+--- a/common/src/main/java/com/liskovsoft/smartyoutubetv2/common/misc/MotherActivity.java
++++ b/common/src/main/java/com/liskovsoft/smartyoutubetv2/common/misc/MotherActivity.java
+@@ -258,7 +258,10 @@ public class MotherActivity extends FragmentActivity {
+     }
+ 
+     private void initDpi() {
+-        getResources().getDisplayMetrics().setTo(getDisplayMetrics(this));
++        // TV scales to a fixed canvas. Phone touch targets must use Android's physical dp and font scale.
++        if (!"app.smarttube.mobile".equals(getPackageName())) {
++            getResources().getDisplayMetrics().setTo(getDisplayMetrics(this));
++        }
+     }
+ 
+     private DisplayMetrics getDisplayMetrics(Context context) {
+diff --git a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/mobile/ui/MobileBrowseActivity.java b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/mobile/ui/MobileBrowseActivity.java
+index 3465ff3..cad2d1c 100644
+--- a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/mobile/ui/MobileBrowseActivity.java
++++ b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/mobile/ui/MobileBrowseActivity.java
+@@ -77,11 +77,11 @@ import java.util.Set;
+ 
+ /** Touch-first phone shell backed by SmartTube's existing BrowsePresenter. */
+ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+-    private static final int BACKGROUND = Color.rgb(15, 15, 15);
+-    private static final int SURFACE = Color.rgb(31, 31, 31);
++    private static final int BACKGROUND = Color.rgb(14, 15, 18);
++    private static final int SURFACE = Color.rgb(32, 34, 40);
+     private static final int PRIMARY = Color.WHITE;
+-    private static final int SECONDARY = Color.rgb(170, 170, 170);
+-    private static final int ACCENT = Color.rgb(255, 35, 35);
++    private static final int SECONDARY = Color.rgb(202, 205, 213);
++    private static final int ACCENT = Color.rgb(255, 122, 128);
+     private static final int MOBILE_VERSION = 23;
+     private static final int HOME_PAGE_SIZE = 19;
+     private static final String MOBILE_PREFERENCES = "smarttube_mobile";
+@@ -98,6 +98,7 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+     private LinearLayout searchRow;
+     private EditText searchInput;
+     private LinearLayout emptyPanel;
++    private ScrollView emptyScroll;
+     private LinearLayout bottomBar;
+     private RecyclerView content;
+     private LinearLayout settingsList;
+@@ -111,6 +112,7 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+     private MobileUpdater mobileUpdater;
+     private PatSyncClient patSync;
+     private boolean rumbleSelected;
++    private ImageButton back;
+     private ImageButton youtubeButton;
+     private ImageButton rumbleButton;
+     private int homeLimit = HOME_PAGE_SIZE;
+@@ -192,6 +194,7 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+     @Override
+     public void onConfigurationChanged(@NonNull Configuration config) {
+         super.onConfigurationChanged(config);
++        for (Button button : navButtons) button.setTextSize(config.screenWidthDp < 360 ? 12 : 14);
+         layoutManager.setSpanCount(columnCount());
+         adapter.notifyDataSetChanged();
+     }
+@@ -212,7 +215,8 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+         root.setBackgroundColor(BACKGROUND);
+         // Android 15/16 edge-to-edge draws content under system bars by default.
+         root.setOnApplyWindowInsetsListener((view, insets) -> {
+-            view.setPadding(0, insets.getSystemWindowInsetTop(), 0, insets.getSystemWindowInsetBottom());
++            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
++                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+             return insets;
+         });
+         getWindow().setStatusBarColor(BACKGROUND);
+@@ -226,42 +230,21 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+         toolbar.setGravity(Gravity.CENTER_VERTICAL);
+         toolbar.setPadding(dp(6), dp(4), dp(6), dp(4));
+         toolbar.setBackgroundColor(BACKGROUND);
+-        Button back = new Button(this);
+-        back.setText("‹");
+-        back.setTextSize(32);
+-        back.setAllCaps(false);
+-        back.setTextColor(PRIMARY);
+-        back.setBackgroundColor(Color.TRANSPARENT);
+-        back.setContentDescription("Back");
+-        back.setOnClickListener(v -> onBackPressed());
+-        toolbar.addView(back, new LinearLayout.LayoutParams(dp(42), dp(54)));
++        back = toolbarButton(toolbar, R.drawable.mobile_back, "Back", this::onBackPressed);
+ 
+         title = text("SmartTube", 20, PRIMARY);
+         title.setGravity(Gravity.CENTER_VERTICAL);
+         title.setTypeface(Typeface.DEFAULT_BOLD);
+-        title.setSingleLine(true);
+-        title.setEllipsize(TextUtils.TruncateAt.END);
+-        toolbar.addView(title, new LinearLayout.LayoutParams(0, dp(54), 1));
++        title.setMaxLines(2);
++        title.setPadding(dp(6), 0, dp(4), 0);
++        title.setMinHeight(dp(56));
++        toolbar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+ 
+         youtubeButton = addSourceButton(toolbar, R.drawable.pat_video_source_youtube, false);
+         rumbleButton = addSourceButton(toolbar, R.drawable.pat_video_source_rumble, true);
+         updateSourceButtons();
+ 
+-        ImageButton search = new ImageButton(this);
+-        search.setImageResource(android.R.drawable.ic_menu_search);
+-        search.setColorFilter(PRIMARY);
+-        search.setBackgroundColor(Color.TRANSPARENT);
+-        search.setContentDescription("Search");
+-        search.setOnClickListener(v -> showSearch());
+-        toolbar.addView(search, new LinearLayout.LayoutParams(dp(46), dp(54)));
+-
+-        ImageButton refresh = new ImageButton(this);
+-        refresh.setImageResource(android.R.drawable.ic_popup_sync);
+-        refresh.setColorFilter(PRIMARY);
+-        refresh.setBackgroundColor(Color.TRANSPARENT);
+-        refresh.setContentDescription("Refresh current page");
+-        refresh.setOnClickListener(v -> refreshCurrentPage());
+-        toolbar.addView(refresh, new LinearLayout.LayoutParams(dp(46), dp(54)));
++        toolbarButton(toolbar, R.drawable.mobile_refresh, "Refresh current page", this::refreshCurrentPage);
+         page.addView(toolbar, wrapWidth());
+ 
+         searchRow = new LinearLayout(this);
+@@ -284,8 +267,9 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+         Button searchGo = new Button(this);
+         searchGo.setText("Go");
+         searchGo.setAllCaps(false);
++        primaryButton(searchGo);
+         searchGo.setOnClickListener(v -> performSearch(searchInput.getText().toString()));
+-        searchRow.addView(searchGo, new LinearLayout.LayoutParams(dp(60), dp(50)));
++        searchRow.addView(searchGo, new LinearLayout.LayoutParams(dp(68), dp(52)));
+         searchRow.setVisibility(View.GONE);
+         page.addView(searchRow, wrapWidth());
+ 
+@@ -329,22 +313,26 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+         emptyPanel.setOrientation(LinearLayout.VERTICAL);
+         emptyPanel.setGravity(Gravity.CENTER);
+         emptyPanel.setPadding(dp(24), dp(24), dp(24), dp(24));
+-        emptyPanel.setVisibility(View.GONE);
+-        body.addView(emptyPanel, match());
++        emptyScroll = new ScrollView(this);
++        emptyScroll.setFillViewport(true);
++        emptyScroll.addView(emptyPanel, wrapWidth());
++        body.addView(emptyScroll, match());
+ 
+         bottomBar = new LinearLayout(this);
+         bottomBar.setGravity(Gravity.CENTER);
+-        bottomBar.setBackgroundColor(Color.rgb(20, 20, 20));
+-        addBottomAction(bottomBar, "Home", android.R.drawable.ic_menu_view, () -> loadCuratedFeed(false));
+-        addBottomAction(bottomBar, "Subs", android.R.drawable.ic_menu_agenda,
++        bottomBar.setBackgroundColor(Color.rgb(23, 24, 29));
++        bottomBar.setPadding(dp(4), dp(5), dp(4), dp(5));
++        bottomBar.setBaselineAligned(false);
++        addBottomAction(bottomBar, "Home", R.drawable.mobile_home, () -> loadCuratedFeed(false));
++        addBottomAction(bottomBar, "Subs", R.drawable.mobile_subs,
+                 () -> loadCuratedFeed(true));
+-        addBottomAction(bottomBar, "History", android.R.drawable.ic_menu_recent_history,
++        addBottomAction(bottomBar, "History", R.drawable.mobile_history,
+                 () -> loadHistory());
+-        addBottomAction(bottomBar, "Search", android.R.drawable.ic_menu_search,
++        addBottomAction(bottomBar, "Search", R.drawable.mobile_search,
+                 () -> showSearch());
+-        addBottomAction(bottomBar, "Settings", android.R.drawable.ic_menu_preferences,
++        addBottomAction(bottomBar, "Settings", R.drawable.mobile_settings,
+                 () -> showSettingsHome());
+-        page.addView(bottomBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(70)));
++        page.addView(bottomBar, wrapWidth());
+ 
+         progress = new ProgressBar(this);
+         FrameLayout.LayoutParams progressParams = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER);
+@@ -355,7 +343,8 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+     }
+ 
+     private int columnCount() {
+-        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 2 : 1;
++        int width = getResources().getConfiguration().screenWidthDp;
++        return width >= 780 ? 3 : width >= 540 ? 2 : 1;
+     }
+ 
+     @Override
+@@ -392,7 +381,8 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+     private ImageButton addSourceButton(LinearLayout toolbar, int icon, boolean rumble) {
+         ImageButton button = new ImageButton(this);
+         button.setImageResource(icon);
+-        button.setScaleType(ImageView.ScaleType.CENTER);
++        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
++        button.setPadding(dp(6), dp(6), dp(6), dp(6));
+         button.setOnClickListener(view -> {
+             if (rumbleSelected == rumble) return;
+             rumbleSelected = rumble;
+@@ -404,7 +394,7 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+                 loadCuratedFeed(activeTab == Tab.SUBSCRIPTIONS);
+             }
+         });
+-        toolbar.addView(button, new LinearLayout.LayoutParams(dp(44), dp(48)));
++        toolbar.addView(button, new LinearLayout.LayoutParams(dp(58), dp(52)));
+         return button;
+     }
+ 
+@@ -417,7 +407,7 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+     private void styleSourceButton(ImageButton button, String name, boolean selected) {
+         GradientDrawable background = roundBackground(selected ? Color.rgb(63, 63, 63) : BACKGROUND, 10);
+         if (selected) background.setStroke(dp(2), PRIMARY);
+-        button.setBackground(background);
++        button.setBackground(feedback(background));
+         button.setSelected(selected);
+         button.setContentDescription(name + (selected ? ", selected" : ""));
+     }
+@@ -429,15 +419,22 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+     private void setTab(Tab tab, String pageTitle) {
+         feedRequest++;
+         activeTab = tab;
+-        title.setText(pageTitle);
++        back.setVisibility(tab == Tab.HOME ? View.GONE : View.VISIBLE);
++        boolean sources = tab == Tab.HOME || tab == Tab.SUBSCRIPTIONS || tab == Tab.SEARCH;
++        youtubeButton.setVisibility(sources ? View.VISIBLE : View.GONE);
++        rumbleButton.setVisibility(sources ? View.VISIBLE : View.GONE);
++        title.setText(tab == Tab.SUBSCRIPTIONS ? "Subs" : pageTitle);
+         settingsScroll.setVisibility(tab == Tab.SETTINGS ? View.VISIBLE : View.GONE);
+         content.setVisibility(tab == Tab.SETTINGS ? View.GONE : View.VISIBLE);
+         searchRow.setVisibility(tab == Tab.SEARCH ? View.VISIBLE : View.GONE);
+-        emptyPanel.setVisibility(View.GONE);
++        emptyScroll.setVisibility(View.GONE);
+         for (int i = 0; i < navButtons.size(); i++) {
+             Button nav = navButtons.get(i);
+-            nav.setTextColor(i == tab.ordinal() ? ACCENT : SECONDARY);
+-            nav.setAlpha(i == tab.ordinal() ? 1f : 0.85f);
++            boolean active = i == tab.ordinal();
++            nav.setSelected(active);
++            nav.setTextColor(active ? PRIMARY : SECONDARY);
++            nav.getCompoundDrawables()[1].setTint(active ? ACCENT : SECONDARY);
++            nav.setBackground(feedback(roundBackground(active ? Color.rgb(69, 38, 45) : Color.TRANSPARENT, 16)));
+         }
+     }
+ 
+@@ -468,13 +465,14 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+             button.setText("Connect YouTube account");
+             button.setAllCaps(false);
+             button.setTextColor(PRIMARY);
+-            button.setBackgroundColor(ACCENT);
++            primaryButton(button);
+             button.setOnClickListener(v -> startAccountSignIn());
+-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(52));
++            LinearLayout.LayoutParams params = wrapWidth();
+             params.topMargin = dp(18);
+             emptyPanel.addView(button, params);
+         }
+-        emptyPanel.setVisibility(View.VISIBLE);
++        emptyScroll.scrollTo(0, 0);
++        emptyScroll.setVisibility(View.VISIBLE);
+         progress.setVisibility(View.GONE);
+     }
+ 
+@@ -528,7 +526,7 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+             showEmpty("No Rumble videos found.", false);
+         } else {
+             adapter.setVideos(found);
+-            emptyPanel.setVisibility(View.GONE);
++            emptyScroll.setVisibility(View.GONE);
+         }
+     }
+ 
+@@ -567,7 +565,7 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+                             showHomeUnavailable();
+                         } else {
+                             accountPage = continuation;
+-                            emptyPanel.setVisibility(View.GONE);
++                            emptyScroll.setVisibility(View.GONE);
+                             adapter.setVideos(picked);
+                             fillHomePage();
+                         }
+@@ -597,7 +595,7 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+                         if (!isCurrentFeed(request)) return;
+                         accountPage = group;
+                         if (videos != null && videos.getVideos() != null && !videos.getVideos().isEmpty()) {
+-                            emptyPanel.setVisibility(View.GONE);
++                            emptyScroll.setVisibility(View.GONE);
+                             adapter.appendCurated(videos, Integer.MAX_VALUE, true, true, false);
+                         } else {
+                             showEmpty("No subscription videos found. Pull up Settings to check your account.", false);
+@@ -739,7 +737,7 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+                             runOnUiThread(() -> {
+                                 if (!isCurrentFeed(request)) return;
+                                 adapter.apply(videos);
+-                                emptyPanel.setVisibility(View.GONE);
++                                emptyScroll.setVisibility(View.GONE);
+                                 progress.setVisibility(View.GONE);
+                             });
+                             return;
+@@ -841,7 +839,7 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+     }
+ 
+     private void addSettingsHeading(String heading) {
+-        TextView label = text(heading, 14, ACCENT);
++        TextView label = text(heading, 16, ACCENT);
+         label.setTypeface(Typeface.DEFAULT_BOLD);
+         label.setPadding(dp(6), dp(18), dp(6), dp(12));
+         settingsList.addView(label, wrapWidth());
+@@ -851,25 +849,24 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+         LinearLayout row = new LinearLayout(this);
+         row.setOrientation(LinearLayout.HORIZONTAL);
+         row.setGravity(Gravity.CENTER_VERTICAL);
+-        row.setBackground(roundBackground(SURFACE, 12));
++        row.setBackground(feedback(roundBackground(SURFACE, 12)));
+         row.setPadding(dp(14), dp(13), dp(12), dp(13));
+         LinearLayout copy = new LinearLayout(this);
+         copy.setOrientation(LinearLayout.VERTICAL);
+         TextView name = text(heading, 16, PRIMARY);
+         name.setTypeface(Typeface.DEFAULT_BOLD);
+-        name.setMaxLines(2);
+         name.setLineSpacing(dp(2), 1f);
+         copy.addView(name, wrapWidth());
+         if (!TextUtils.isEmpty(description)) {
+-            TextView hint = text(description, 13, SECONDARY);
+-            hint.setMaxLines(3);
++            TextView hint = text(description, 14, SECONDARY);
+             hint.setLineSpacing(dp(2), 1f);
+             copy.addView(hint, wrapWidth());
+         }
+         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+         TextView arrow = text("›", 25, SECONDARY);
++        arrow.setPadding(0, 0, 0, 0);
+         arrow.setGravity(Gravity.CENTER);
+-        row.addView(arrow, new LinearLayout.LayoutParams(dp(28), dp(44)));
++        row.addView(arrow, new LinearLayout.LayoutParams(dp(32), dp(48)));
+         row.setOnClickListener(v -> action.run());
+         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+         params.bottomMargin = dp(8);
+@@ -886,7 +883,7 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+         LinearLayout row = new LinearLayout(this);
+         row.setOrientation(LinearLayout.HORIZONTAL);
+         row.setGravity(Gravity.CENTER_VERTICAL);
+-        row.setBackground(roundBackground(SURFACE, 12));
++        row.setBackground(feedback(roundBackground(SURFACE, 12)));
+         row.setPadding(dp(14), dp(13), dp(14), dp(13));
+ 
+         LinearLayout copy = new LinearLayout(this);
+@@ -894,7 +891,7 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+         TextView name = text(heading, 16, PRIMARY);
+         name.setTypeface(Typeface.DEFAULT_BOLD);
+         copy.addView(name, wrapWidth());
+-        TextView hint = text(description, 13, SECONDARY);
++        TextView hint = text(description, 14, SECONDARY);
+         hint.setMaxLines(3);
+         copy.addView(hint, wrapWidth());
+         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+@@ -1226,8 +1223,8 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+                 more.setTextSize(16);
+                 more.setTextColor(PRIMARY);
+                 more.setAllCaps(false);
+-                more.setMinimumHeight(dp(48));
+-                more.setBackground(roundBackground(SURFACE, 10));
++                more.setMinimumHeight(dp(56));
++                more.setBackground(feedback(roundBackground(SURFACE, 12)));
+                 more.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+                 more.setOnClickListener(view -> {
+                     if (loadingNextPage && videos.size() <= homeLimit) return;
+@@ -1245,10 +1242,10 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+             thumbnail.setClipToOutline(true);
+             ImageView image = new TopCropImageView(parent.getContext());
+             thumbnail.addView(image, new FrameLayout.LayoutParams(-1, -1));
+-            TextView duration = text("", 12, PRIMARY);
++            TextView duration = text("", 13, PRIMARY);
+             duration.setGravity(Gravity.CENTER);
+             duration.setTypeface(Typeface.DEFAULT_BOLD);
+-            duration.setBackground(roundBackground(Color.rgb(15, 15, 15), 5));
++            duration.setBackground(roundBackground(Color.rgb(14, 15, 18), 5));
+             duration.setPadding(dp(7), dp(3), dp(7), dp(3));
+             FrameLayout.LayoutParams timePosition = new FrameLayout.LayoutParams(-2, -2, Gravity.RIGHT | Gravity.BOTTOM);
+             timePosition.setMargins(dp(8), dp(8), dp(8), dp(8));
+@@ -1260,18 +1257,18 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+             watchedTrack.setBackgroundColor(Color.argb(210, 48, 48, 48));
+             thumbnail.addView(watchedTrack, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
+             View watchedFill = new View(parent.getContext());
+-            watchedFill.setBackgroundColor(ACCENT);
++            watchedFill.setBackgroundColor(Color.rgb(255, 54, 76));
+             watchedFill.setPivotX(0f);
+             thumbnail.addView(watchedFill, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
+             card.addView(thumbnail, new LinearLayout.LayoutParams(-1, thumbnailHeight()));
+-            TextView heading = text("", 16, PRIMARY);
++            TextView heading = text("", 17, PRIMARY);
+             heading.setTypeface(Typeface.DEFAULT_BOLD);
+             heading.setMaxLines(3);
+             heading.setLineSpacing(dp(2), 1f);
+             heading.setEllipsize(TextUtils.TruncateAt.END);
+             heading.setPadding(dp(3), dp(9), dp(3), dp(2));
+             card.addView(heading, wrapWidth());
+-            TextView meta = text("", 13, SECONDARY);
++            TextView meta = text("", 14, SECONDARY);
+             meta.setMaxLines(2);
+             meta.setPadding(dp(3), dp(2), dp(3), dp(2));
+             meta.setEllipsize(TextUtils.TruncateAt.END);
+@@ -1336,11 +1333,11 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+             long ms = video.getDurationMs();
+             if (video.isLive) {
+                 duration.setText("LIVE");
+-                duration.setBackground(roundBackground(ACCENT, 5));
++                duration.setBackground(roundBackground(Color.rgb(190, 21, 46), 5));
+                 duration.setVisibility(View.VISIBLE);
+             } else if (ms > 0) {
+                 duration.setText(formatDuration(ms));
+-                duration.setBackground(roundBackground(Color.rgb(15, 15, 15), 5));
++                duration.setBackground(roundBackground(Color.rgb(14, 15, 18), 5));
+                 duration.setVisibility(View.VISIBLE);
+             } else {
+                 duration.setVisibility(View.GONE);
+@@ -1416,8 +1413,9 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+     }
+ 
+     private int thumbnailHeight() {
+-        int width = getResources().getDisplayMetrics().widthPixels / columnCount() - dp(30);
+-        return Math.max(dp(140), Math.round(width * 9f / 16f));
++        int available = content.getWidth() > 0 ? content.getWidth() : getResources().getDisplayMetrics().widthPixels;
++        int width = (available - content.getPaddingLeft() - content.getPaddingRight()) / columnCount() - dp(10);
++        return Math.round(width * 9f / 16f);
+     }
+ 
+     private static String formatDuration(long durationMs) {
+@@ -1435,10 +1433,39 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+         view.setPadding(dp(6), dp(6), dp(6), dp(2));
+         return view;
+     }
++    private android.graphics.drawable.Drawable feedback(GradientDrawable shape) {
++        return new android.graphics.drawable.RippleDrawable(
++                android.content.res.ColorStateList.valueOf(0x44FFFFFF), shape, roundBackground(PRIMARY, 14));
++    }
++
++    private void primaryButton(Button button) {
++        button.setTextSize(16);
++        button.setTextColor(PRIMARY);
++        button.setTypeface(Typeface.DEFAULT_BOLD);
++        button.setPadding(dp(10), dp(10), dp(10), dp(10));
++        button.setMinHeight(dp(56));
++        button.setBackground(feedback(roundBackground(Color.rgb(190, 21, 46), 16)));
++    }
++
++    private ImageButton toolbarButton(LinearLayout bar, int icon, String label, Runnable action) {
++        ImageButton button = new ImageButton(this);
++        button.setImageResource(icon);
++        button.setContentDescription(label);
++        button.setBackground(feedback(roundBackground(Color.TRANSPARENT, 14)));
++        button.setOnClickListener(v -> action.run());
++        bar.addView(button, new LinearLayout.LayoutParams(dp(50), dp(54)));
++        return button;
++    }
++
+     private void addBottomAction(LinearLayout bar, String label, int iconRes, Runnable action) {
+         Button button = new Button(this);
+         button.setText(label);
+-        button.setTextSize(10);
++        button.setTextSize(getResources().getConfiguration().screenWidthDp < 360 ? 12 : 14);
++        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
++        button.setLetterSpacing(0);
++        button.setSingleLine(false);
++        button.setMinWidth(0);
++        button.setMinimumWidth(0);
+         button.setTextColor(SECONDARY);
+         button.setAllCaps(false);
+         button.setCompoundDrawablesWithIntrinsicBounds(0, iconRes, 0, 0);
+@@ -1446,11 +1473,11 @@ public class MobileBrowseActivity extends MotherActivity implements BrowseView {
+         button.setBackgroundColor(Color.TRANSPARENT);
+         button.setGravity(Gravity.CENTER);
+         button.setPadding(0, dp(5), 0, dp(5));
+-        button.setMinHeight(0);
++        button.setMinHeight(dp(64));
+         button.setMinimumHeight(0);
+         button.setOnClickListener(v -> action.run());
+         navButtons.add(button);
+-        bar.addView(button, new LinearLayout.LayoutParams(0, dp(70), 1));
++        bar.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+     }
+     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+     private static ViewGroup.LayoutParams match() { return new ViewGroup.LayoutParams(-1, -1); }
+diff --git a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/playerglue/tweaks/ControlBarPresenter.java b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/playerglue/tweaks/ControlBarPresenter.java
+index 6006b93..ca8a4c0 100644
+--- a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/playerglue/tweaks/ControlBarPresenter.java
++++ b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/playerglue/tweaks/ControlBarPresenter.java
+@@ -133,6 +133,8 @@ class ControlBarPresenter extends Presenter {
+         }
+ 
+         int getChildMarginFromCenter(Context context, int numControls) {
++            // Phone rows scroll, so the buttons need no overlapping margins.
++            if (mControlBar.getParent() instanceof android.widget.HorizontalScrollView) return 0;
+             // Includes margin between icons plus two times half the icon width.
+             //return getChildMarginDefault(context) + getControlIconWidth(context);
+ 
+diff --git a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/playerglue/tweaks/PlaybackTransportRowPresenter.java b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/playerglue/tweaks/PlaybackTransportRowPresenter.java
+index f3c50ed..6428b17 100644
+--- a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/playerglue/tweaks/PlaybackTransportRowPresenter.java
++++ b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/playerglue/tweaks/PlaybackTransportRowPresenter.java
+@@ -773,7 +773,9 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
+                     mEndingTime.setVisibility(View.VISIBLE);
+                 } else if (mPlayerData.isEndingTimeEnabled()) {
+                     mEndingTime.setText(String.format(mEndingTimeFormat,
+-                            DateHelper.toShortTime(System.currentTimeMillis() + remainingTimeMs)));
++                            "app.smarttube.mobile".equals(mEndingTime.getContext().getPackageName())
++                                    ? android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis() + remainingTimeMs)
++                                    : DateHelper.toShortTime(System.currentTimeMillis() + remainingTimeMs)));
+                     mEndingTime.setVisibility(View.VISIBLE);
+                 } else {
+                     mEndingTime.setVisibility(View.GONE);
+diff --git a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/preference/DescriptionVideo.java b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/preference/DescriptionVideo.java
+new file mode 100644
+index 0000000..a975d88
+--- /dev/null
++++ b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/preference/DescriptionVideo.java
+@@ -0,0 +1,73 @@
++package com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.preference;
++
++import android.net.Uri;
++
++import java.util.Locale;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++
++final class DescriptionVideo {
++    private static final Pattern ID = Pattern.compile("[a-zA-Z0-9_-]{11}");
++    private static final Pattern TIME = Pattern.compile("(?:(\\d{1,5})h)?(?:(\\d{1,6})m)?(?:(\\d{1,8})s?)?");
++    final String id;
++    final long timeMs;
++
++    private DescriptionVideo(String id, long timeMs) {
++        this.id = id;
++        this.timeMs = timeMs;
++    }
++
++    static DescriptionVideo parse(String url) {
++        // Only unwrap YouTube's own redirect links, with a bounded nesting depth.
++        for (int depth = 0; depth < 3 && url != null; depth++) {
++            // Linkify may include a closing parenthesis and punctuation at the end of a sentence.
++            Uri uri = Uri.parse(url.replaceFirst("[).,;!]+$", ""));
++            if (!"https".equalsIgnoreCase(uri.getScheme()) && !"http".equalsIgnoreCase(uri.getScheme())) return null;
++            if (uri.getHost() == null || uri.getUserInfo() != null) return null;
++            String host = uri.getHost().toLowerCase(Locale.ROOT);
++            String path = uri.getPath();
++            if (path == null) return null;
++            String id;
++            if (host.equals("youtu.be") || host.equals("www.youtu.be")) {
++                id = uri.getLastPathSegment();
++                if (!path.equals("/" + id) && !path.equals("/" + id + "/")) return null;
++            } else if (host.equals("youtube.com") || host.endsWith(".youtube.com")
++                    || host.equals("www.youtube-nocookie.com") || host.equals("youtube-nocookie.com")) {
++                if (path.equals("/redirect")) {
++                    url = uri.getQueryParameter("q");
++                    if (url == null) url = uri.getQueryParameter("url");
++                    continue;
++                }
++                if (path.equals("/watch") || path.equals("/watch/")) {
++                    id = uri.getQueryParameter("v");
++                } else if (path.matches("/(shorts|live|embed|v)/[^/]+/?")) {
++                    id = uri.getLastPathSegment();
++                } else {
++                    return null;
++                }
++            } else {
++                return null;
++            }
++            if (id == null || !ID.matcher(id).matches()) return null;
++            String time = uri.getQueryParameter("t");
++            if (time == null) time = uri.getQueryParameter("start");
++            if (time == null) time = uri.getQueryParameter("time_continue");
++            if (time == null && uri.getFragment() != null && uri.getFragment().startsWith("t=")) {
++                time = uri.getFragment().substring(2);
++            }
++            return new DescriptionVideo(id, parseTime(time));
++        }
++        return null;
++    }
++
++    private static long parseTime(String value) {
++        if (value == null || value.isEmpty()) return -1;
++        Matcher match = TIME.matcher(value);
++        if (!match.matches()) return -1;
++        long seconds = 0;
++        for (int i = 1; i <= 3; i++) {
++            seconds = seconds * 60 + (match.group(i) == null ? 0 : Long.parseLong(match.group(i)));
++        }
++        return seconds * 1000;
++    }
++}
+diff --git a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/preference/LeanbackListPreferenceDialogFragment.java b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/preference/LeanbackListPreferenceDialogFragment.java
+index 6253b46..1db8a84 100644
+--- a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/preference/LeanbackListPreferenceDialogFragment.java
++++ b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/preference/LeanbackListPreferenceDialogFragment.java
+@@ -34,6 +34,8 @@ import androidx.preference.DialogPreference;
+ import androidx.preference.ListPreference;
+ import androidx.preference.MultiSelectListPreference;
+ import androidx.recyclerview.widget.RecyclerView;
++import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
++import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
+ import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
+ import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
+ import com.liskovsoft.smartyoutubetv2.tv.ui.mod.clickable.LinkifyCompat;
+@@ -177,6 +179,14 @@ public class LeanbackListPreferenceDialogFragment extends LeanbackPreferenceDial
+             //messageView.setMovementMethod(LinkMovementMethod.getInstance()); // allow to move if no links in desc
+             //messageView.setLinksClickable(true); // NOTE: don't prevent click actions
+ 
++            messageView.setLinkTextColor(0xFF82CEFF);
++            if ("app.smarttube.mobile".equals(messageView.getContext().getPackageName())) {
++                messageView.setTextSize(17);
++                messageView.setTextColor(0xFFF4F5F8);
++                messageView.setLineSpacing(0, 1.24f);
++                int inset = Math.round(18 * getResources().getDisplayMetrics().density);
++                messageView.setPadding(inset, inset, inset, inset);
++            }
+             messageView.setFocusable(true);
+             messageView.setVisibility(View.VISIBLE);
+             messageView.setText(message);
+@@ -186,17 +196,21 @@ public class LeanbackListPreferenceDialogFragment extends LeanbackPreferenceDial
+ 
+                 @Override
+                 public void onUrlClick(String link) {
+-                    // Can't handle all intents internally (e.g. channel url)
+-                    //Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
+-                    //intent.setClass(context, SplashActivity.class);
+-                    //
+-                    //if (intent.resolveActivity(context.getPackageManager()) != null) {
+-                    //    context.startActivity(intent);
+-                    //} else {
+-                    //    Utils.showMultiChooser(context, Uri.parse(link));
+-                    //}
+-
+-                    Utils.openUrlInternally(context, Uri.parse(link));
++                    DescriptionVideo target = DescriptionVideo.parse(link);
++                    if (target == null) {
++                        Utils.openUrlInternally(context, Uri.parse(link));
++                        return;
++                    }
++
++                    PlaybackPresenter player = PlaybackPresenter.instance(context);
++                    Video current = player.getVideo();
++                    AppDialogPresenter.instance(context).closeDialog();
++                    if (target.timeMs >= 0 && current != null && target.id.equals(current.videoId)
++                            && player.isEngineInitialized()) {
++                        player.setPosition(target.timeMs);
++                    } else {
++                        player.openVideo(target.id, false, target.timeMs, current != null && current.incognito);
++                    }
+                 }
+ 
+                 @Override
+diff --git a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/playback/other/VideoPlayerGlue.java b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/playback/other/VideoPlayerGlue.java
+index d8fb069..692b601 100644
+--- a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/playback/other/VideoPlayerGlue.java
++++ b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/playback/other/VideoPlayerGlue.java
+@@ -209,6 +209,11 @@ public class VideoPlayerGlue extends MaxControlsVideoPlayerGlue<PlayerAdapter> i
+         // Origin: {@link androidx.leanback.widget.ControlBarPresenter#MAX_CONTROLS}
+         // Custom mod: {@link com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.ControlBarPresenter#MAX_CONTROLS}
+ 
++        // Keep the description visible on narrow screens without scrolling the action row.
++        boolean phone = "app.smarttube.mobile".equals(getContext().getPackageName());
++        if (phone && mPlayerTweaksData.isPlayerButtonEnabled(PlayerTweaksData.PLAYER_BUTTON_VIDEO_INFO)) {
++            adapter.add(mActions.get(R.id.action_info));
++        }
+         if (mPlayerTweaksData.isPlayerButtonEnabled(PlayerTweaksData.PLAYER_BUTTON_HIGH_QUALITY)) {
+             adapter.add(mActions.get(R.id.lb_control_high_quality));
+         }
+@@ -234,7 +239,7 @@ public class VideoPlayerGlue extends MaxControlsVideoPlayerGlue<PlayerAdapter> i
+         if (followRumble != null) {
+             adapter.add(followRumble);
+         }
+-        if (mPlayerTweaksData.isPlayerButtonEnabled(PlayerTweaksData.PLAYER_BUTTON_VIDEO_INFO)) {
++        if (!phone && mPlayerTweaksData.isPlayerButtonEnabled(PlayerTweaksData.PLAYER_BUTTON_VIDEO_INFO)) {
+             adapter.add(mActions.get(R.id.action_info));
+         }
+         if (mPlayerTweaksData.isPlayerButtonEnabled(PlayerTweaksData.PLAYER_BUTTON_PLAYBACK_QUEUE)) {
+diff --git a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/widgets/time/DateTimeView.java b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/widgets/time/DateTimeView.java
+index 07e02c9..c703ce6 100644
+--- a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/widgets/time/DateTimeView.java
++++ b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/widgets/time/DateTimeView.java
+@@ -59,7 +59,10 @@ public class DateTimeView extends TextView implements TickleListener {
+         if (getVisibility() == View.VISIBLE) {
+             String time;
+ 
+-            if (mIsDateEnabled && !mIsTimeEnabled) {
++            if ("app.smarttube.mobile".equals(getContext().getPackageName())) {
++                String pattern = mIsDateEnabled ? (mIsTimeEnabled ? "dd/MM/yyyy HH:mm" : "dd/MM/yyyy") : "HH:mm";
++                time = new java.text.SimpleDateFormat(pattern, java.util.Locale.US).format(new java.util.Date());
++            } else if (mIsDateEnabled && !mIsTimeEnabled) {
+                 time = DateHelper.getCurrentDateShort();
+             } else if (!mIsDateEnabled && mIsTimeEnabled) {
+                 time = DateHelper.getCurrentTimeShort();
+diff --git a/smarttubetv/src/main/res/drawable/mobile_back.xml b/smarttubetv/src/main/res/drawable/mobile_back.xml
+new file mode 100644
+index 0000000..bfacc1a
+--- /dev/null
++++ b/smarttubetv/src/main/res/drawable/mobile_back.xml
+@@ -0,0 +1,7 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="28dp" android:height="28dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:strokeWidth="1.9" android:strokeColor="#FFFFFF"
++        android:strokeLineCap="round" android:strokeLineJoin="round"
++        android:pathData="M20,12 H4 M11,5 L4,12 L11,19" />
++</vector>
+diff --git a/smarttubetv/src/main/res/drawable/mobile_history.xml b/smarttubetv/src/main/res/drawable/mobile_history.xml
+new file mode 100644
+index 0000000..9a5ddec
+--- /dev/null
++++ b/smarttubetv/src/main/res/drawable/mobile_history.xml
+@@ -0,0 +1,7 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="28dp" android:height="28dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:strokeWidth="1.9" android:strokeColor="#FFFFFF"
++        android:strokeLineCap="round" android:strokeLineJoin="round"
++        android:pathData="M3,5 V10 H8 M3,10 A9,9 0,1 1,4,17 M12,7 V12 L16,15" />
++</vector>
+diff --git a/smarttubetv/src/main/res/drawable/mobile_home.xml b/smarttubetv/src/main/res/drawable/mobile_home.xml
+new file mode 100644
+index 0000000..a15c823
+--- /dev/null
++++ b/smarttubetv/src/main/res/drawable/mobile_home.xml
+@@ -0,0 +1,7 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="28dp" android:height="28dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:strokeWidth="1.9" android:strokeColor="#FFFFFF"
++        android:strokeLineCap="round" android:strokeLineJoin="round"
++        android:pathData="M3,10 L12,3 L21,10 V21 H15 V14 H9 V21 H3 Z" />
++</vector>
+diff --git a/smarttubetv/src/main/res/drawable/mobile_refresh.xml b/smarttubetv/src/main/res/drawable/mobile_refresh.xml
+new file mode 100644
+index 0000000..d60fe2e
+--- /dev/null
++++ b/smarttubetv/src/main/res/drawable/mobile_refresh.xml
+@@ -0,0 +1,7 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="28dp" android:height="28dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:strokeWidth="1.9" android:strokeColor="#FFFFFF"
++        android:strokeLineCap="round" android:strokeLineJoin="round"
++        android:pathData="M20,4 V10 H14 M20,10 A8.25,8.25 0,1 0,19,17" />
++</vector>
+diff --git a/smarttubetv/src/main/res/drawable/mobile_search.xml b/smarttubetv/src/main/res/drawable/mobile_search.xml
+new file mode 100644
+index 0000000..c53f86d
+--- /dev/null
++++ b/smarttubetv/src/main/res/drawable/mobile_search.xml
+@@ -0,0 +1,7 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="28dp" android:height="28dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:strokeWidth="1.9" android:strokeColor="#FFFFFF"
++        android:strokeLineCap="round" android:strokeLineJoin="round"
++        android:pathData="M17,10 A7,7 0,1 1,3,10 A7,7 0,1 1,17,10 M15,15 L21,21" />
++</vector>
+diff --git a/smarttubetv/src/main/res/drawable/mobile_settings.xml b/smarttubetv/src/main/res/drawable/mobile_settings.xml
+new file mode 100644
+index 0000000..a1a4548
+--- /dev/null
++++ b/smarttubetv/src/main/res/drawable/mobile_settings.xml
+@@ -0,0 +1,7 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="28dp" android:height="28dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:strokeWidth="1.9" android:strokeColor="#FFFFFF"
++        android:strokeLineCap="round" android:strokeLineJoin="round"
++        android:pathData="M3,6 H7 M11,6 H21 M3,12 H14 M18,12 H21 M3,18 H7 M11,18 H21 M7,6 A2,2 0,1 0,11,6 A2,2 0,1 0,7,6 M14,12 A2,2 0,1 0,18,12 A2,2 0,1 0,14,12 M7,18 A2,2 0,1 0,11,18 A2,2 0,1 0,7,18" />
++</vector>
+diff --git a/smarttubetv/src/main/res/drawable/mobile_subs.xml b/smarttubetv/src/main/res/drawable/mobile_subs.xml
+new file mode 100644
+index 0000000..e5e2aa0
+--- /dev/null
++++ b/smarttubetv/src/main/res/drawable/mobile_subs.xml
+@@ -0,0 +1,7 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="28dp" android:height="28dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:strokeWidth="1.9" android:strokeColor="#FFFFFF"
++        android:strokeLineCap="round" android:strokeLineJoin="round"
++        android:pathData="M5,5 H19 M3,9 H21 V21 H3 Z M10,13 L14,15 L10,17 Z" />
++</vector>
+diff --git a/smarttubetv/src/stmobile/res/drawable/mobile_controls_scrim.xml b/smarttubetv/src/stmobile/res/drawable/mobile_controls_scrim.xml
+new file mode 100644
+index 0000000..3afb555
+--- /dev/null
++++ b/smarttubetv/src/stmobile/res/drawable/mobile_controls_scrim.xml
+@@ -0,0 +1,5 @@
++<shape xmlns:android="http://schemas.android.com/apk/res/android">
++    <gradient android:angle="90" android:startColor="#E6090A0C"
++        android:centerColor="#B3090A0C" android:centerY="0.86"
++        android:endColor="#00090A0C" />
++</shape>
+diff --git a/smarttubetv/src/stmobile/res/layout/lb_playback_transport_controls_row.xml b/smarttubetv/src/stmobile/res/layout/lb_playback_transport_controls_row.xml
+new file mode 100644
+index 0000000..17df8be
+--- /dev/null
++++ b/smarttubetv/src/stmobile/res/layout/lb_playback_transport_controls_row.xml
+@@ -0,0 +1,155 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- MOD: intention to replace class name with custom one -->
++
++<!-- Note: clipChildren/clipToPadding false are needed to apply shadows to child
++     views with no padding of their own. Also to allow for negative margin on description. -->
++
++<LinearLayout
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:orientation="vertical"
++    android:clipChildren="false"
++    android:clipToPadding="false"
++    android:background="@drawable/mobile_controls_scrim"
++    android:paddingTop="16dp"
++    android:paddingBottom="8dp" >
++
++    <FrameLayout
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content" >
++        <LinearLayout
++            android:id="@+id/controls_card"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_gravity="bottom"
++            android:clipToPadding="false"
++            android:paddingStart="14dp"
++            android:paddingEnd="14dp"
++            android:layout_marginBottom="6dp"
++            android:orientation="horizontal" >
++
++            <ImageView
++                android:id="@+id/image"
++                android:layout_width="wrap_content"
++                android:layout_height="@dimen/lb_playback_transport_image_height"
++                android:layout_gravity="top"
++                android:adjustViewBounds="true"
++                android:layout_marginEnd="@dimen/lb_playback_transport_image_margin_end"
++                android:scaleType="fitStart" />
++
++            <FrameLayout
++                android:id="@+id/description_dock"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_gravity="top"
++                android:clipToPadding="false"
++                android:gravity="bottom" />
++        </LinearLayout>
++        <LinearLayout
++            android:id="@+id/thumbs_row_wrapper"
++            android:visibility="invisible"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_gravity="bottom"
++            android:orientation="vertical"
++            android:layout_marginBottom="@dimen/lb_playback_transport_thumbs_bottom_margin" >
++            <com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.seekpreview.ThumbsBar
++                android:id="@+id/thumbs_row"
++                android:orientation="horizontal"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content" />
++            <TextView
++                android:id="@+id/thumbs_row_title"
++                android:visibility="gone"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_gravity="center_horizontal"
++
++                style="?attr/playbackControlsTimeStyle" />
++        </LinearLayout>
++    </FrameLayout>
++
++    <com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.PlaybackTransportRowView
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:id="@+id/transport_row"
++        android:orientation="vertical"
++        android:paddingStart="14dp"
++        android:paddingEnd="14dp"
++        android:clipChildren="false"
++        android:clipToPadding="false" >
++
++        <!-- MOD: hide player controls on UP button -->
++        <LinearLayout android:id="@+id/top_edge"
++                      android:orientation="horizontal"
++                      android:layout_width="match_parent"
++                      android:focusable="true"
++                      android:layout_height="1dp"/>
++
++        <HorizontalScrollView
++            android:id="@+id/controls_dock"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layoutDirection="ltr"
++            android:scrollbars="horizontal"
++            android:fadeScrollbars="false" />
++
++        <com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.misc.SeekBar
++            android:id="@+id/playback_progress"
++            android:layout_width="match_parent"
++            android:layout_height="48dp"
++            android:focusable="true"
++            android:focusableInTouchMode="true" />
++
++        <HorizontalScrollView
++            android:id="@+id/secondary_controls_dock"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layoutDirection="ltr"
++            android:scrollbars="horizontal"
++            android:fadeScrollbars="false" />
++
++        <LinearLayout
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layoutDirection="ltr"
++            android:gravity="center_vertical"
++            android:orientation="horizontal">
++            <LinearLayout android:id="@+id/additional_info"
++                android:layout_width="0dp" android:layout_weight="1"
++                android:layout_height="wrap_content" android:orientation="vertical">
++                <TextView android:id="@+id/quality_info"
++                    android:layout_width="match_parent" android:layout_height="wrap_content"
++                    android:singleLine="true" android:ellipsize="end"
++                    style="?attr/playbackControlsTimeStyle" />
++                <com.liskovsoft.smartyoutubetv2.tv.ui.widgets.time.DateTimeView
++                    android:id="@+id/date_time"
++                    android:layout_width="match_parent" android:layout_height="wrap_content"
++                    android:singleLine="true"
++                    style="?attr/playbackControlsTimeStyle" />
++            </LinearLayout>
++            <LinearLayout android:id="@+id/time_info"
++                android:layout_width="wrap_content" android:layout_height="wrap_content"
++                android:gravity="end" android:orientation="vertical">
++                <TextView android:id="@+id/ending_time"
++                    android:layout_width="wrap_content" android:layout_height="wrap_content"
++                    style="?attr/playbackControlsTimeStyle" />
++                <LinearLayout android:id="@+id/current_time_wrapper"
++                    android:layout_width="wrap_content" android:layout_height="wrap_content">
++                    <TextView android:id="@+id/current_time"
++                        android:layout_width="wrap_content" android:layout_height="wrap_content"
++                        style="?attr/playbackControlsTimeStyle" />
++                    <TextView android:id="@+id/separate_time"
++                        android:layout_width="wrap_content" android:layout_height="wrap_content"
++                        android:layout_marginStart="4dp" android:layout_marginEnd="4dp"
++                        android:text="@string/lb_playback_time_separator"
++                        style="?attr/playbackControlsTimeStyle" />
++                    <TextView android:id="@+id/total_time"
++                        android:layout_width="wrap_content" android:layout_height="wrap_content"
++                        style="?attr/playbackControlsTimeStyle" />
++                </LinearLayout>
++            </LinearLayout>
++        </LinearLayout>
++    </com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.PlaybackTransportRowView>
++</LinearLayout>
+diff --git a/smarttubetv/src/stmobile/res/values/mobile_player.xml b/smarttubetv/src/stmobile/res/values/mobile_player.xml
+new file mode 100644
+index 0000000..cc0fbcd
+--- /dev/null
++++ b/smarttubetv/src/stmobile/res/values/mobile_player.xml
+@@ -0,0 +1,14 @@
++<resources>
++    <dimen name="lb_control_button_diameter">56dp</dimen>
++    <dimen name="lb_control_button_height">56dp</dimen>
++    <dimen name="lb_control_button_secondary_diameter">56dp</dimen>
++    <dimen name="lb_control_button_secondary_height">56dp</dimen>
++    <dimen name="lb_control_icon_width">36dp</dimen>
++    <dimen name="lb_control_icon_height">36dp</dimen>
++    <dimen name="lb_playback_controls_time_text_size">14sp</dimen>
++    <integer name="lb_details_description_subtitle_max_lines">1</integer>
++    <integer name="lb_details_description_title_max_lines">1</integer>
++    <dimen name="lb_details_description_title_text_size">22sp</dimen>
++    <dimen name="lb_details_description_title_resized_text_size">20sp</dimen>
++    <dimen name="lb_details_description_title_line_spacing">28dp</dimen>
++</resources>
+diff --git a/smarttubetv/src/test/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/preference/DescriptionVideoTest.java b/smarttubetv/src/test/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/preference/DescriptionVideoTest.java
+new file mode 100644
+index 0000000..6e4a615
+--- /dev/null
++++ b/smarttubetv/src/test/java/com/liskovsoft/smartyoutubetv2/tv/ui/mod/leanback/preference/DescriptionVideoTest.java
+@@ -0,0 +1,45 @@
++package com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.preference;
++
++import android.text.SpannableString;
++import android.text.style.URLSpan;
++
++import com.liskovsoft.smartyoutubetv2.tv.ui.mod.clickable.LinkifyCompat;
++
++import org.junit.Test;
++import org.junit.runner.RunWith;
++import org.robolectric.RobolectricTestRunner;
++import org.robolectric.annotation.Config;
++
++import static org.junit.Assert.*;
++
++@RunWith(RobolectricTestRunner.class)
++@Config(sdk = 28, manifest = Config.NONE)
++public class DescriptionVideoTest {
++    @Test public void recognizesActualDescriptionSpans() {
++        for (String url : new String[]{"https://www.youtube.com/watch?list=PL123&v=aB_3456-901&t=1m30s",
++                "youtu.be/aB_3456-901?si=test&t=90", "https://m.youtube.com/shorts/aB_3456-901?t=90s",
++                "https://youtube.com/live/aB_3456-901#t=90", "https://www.youtube-nocookie.com/embed/aB_3456-901?start=90",
++                "https://www.youtube.com/redirect?event=video_description&q=https%3A%2F%2Fyoutu.be%2FaB_3456-901%3Ft%3D90"}) {
++            SpannableString message = new SpannableString("Watch (" + url + ").");
++            LinkifyCompat.addLinks(message, LinkifyCompat.WEB_URLS | LinkifyCompat.TIME_CODES);
++            URLSpan[] spans = message.getSpans(0, message.length(), URLSpan.class);
++            assertEquals(url, 1, spans.length);
++            DescriptionVideo video = DescriptionVideo.parse(spans[0].getURL());
++            assertNotNull(url, video);
++            assertEquals(url, "aB_3456-901", video.id);
++            assertEquals(spans[0].getURL(), 90000, video.timeMs);
++        }
++    }
++
++    @Test public void validatesDestinationsAndTime() {
++        for (String url : new String[]{"https://youtube.com.example/watch?v=aB_3456-901",
++                "https://fake-youtube.com/watch?v=aB_3456-901", "https://youtu.be/short",
++                "https://youtube.com/channel/aB_3456-901", "https://youtube.com/playlist?list=aB_3456-901",
++                "https://youtube.com/redirect?q=https://example.org/watch?v=aB_3456-901",
++                "https://youtube.com/watch?v=aB_3456-9012", "https://youtu.be@evil.org/aB_3456-901"}) {
++            assertNull(url, DescriptionVideo.parse(url));
++        }
++        assertEquals(-1, DescriptionVideo.parse("https://youtu.be/aB_3456-901?t=oops").timeMs);
++        assertEquals(3723000, DescriptionVideo.parse("https://youtu.be/aB_3456-901?t=1h2m3s").timeMs);
++    }
++}

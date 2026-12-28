@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: 'Build and stage a signed v22 update'
+        description: 'Build and stage a signed v23 update'
         required: false
         type: boolean
         default: false
@@ -46,6 +46,10 @@ jobs:
           git -C upstream/MediaServiceCore apply ../../mediaservice.patch
           git -C upstream/MediaServiceCore apply --check ../../news-mediaservice.patch
           git -C upstream/MediaServiceCore apply ../../news-mediaservice.patch
+          git -C upstream/MediaServiceCore apply --check ../../description-media.patch
+          git -C upstream/MediaServiceCore apply ../../description-media.patch
+          git -C upstream apply --check ../description-touch.patch
+          git -C upstream apply ../description-touch.patch
           chmod +x upstream/gradlew
 
       - name: Set up Java 11
@@ -119,9 +123,9 @@ jobs:
         working-directory: upstream
         run: ./gradlew :common:testStstableDebugUnitTest --tests '*SessionLoadControlTest' --tests '*PreferredNewsRequestTest' --tests '*PreferredNewsFeedTest' --stacktrace
 
-      - name: Verify Rumble news filtering
+      - name: Verify description links and Rumble news filtering
         working-directory: upstream
-        run: ./gradlew :smarttubetv:testStmobileDebugUnitTest --tests '*PreferredRumbleNewsTest' --stacktrace
+        run: ./gradlew :smarttubetv:testStmobileDebugUnitTest --tests '*PreferredRumbleNewsTest' --tests '*DescriptionVideoTest' --stacktrace
 
       - name: Build ARM64 APK
         working-directory: upstream
@@ -140,11 +144,11 @@ jobs:
           apk_path="$(find "upstream/smarttubetv/build/outputs/apk/stmobile/$variant" -type f -name '*arm64-v8a.apk' | head -n 1)"
           test -n "$apk_path"
           if [ "$SIGNED_BUILD" = "true" ]; then
-            cp "$apk_path" output/SmartTube-Mobile-v22-ARM64.apk
-            echo "APK_ARTIFACT_NAME=SmartTube-Mobile-v22-ARM64-APK" >> "$GITHUB_ENV"
+            cp "$apk_path" output/SmartTube-Mobile-v23-ARM64.apk
+            echo "APK_ARTIFACT_NAME=SmartTube-Mobile-v23-ARM64-APK" >> "$GITHUB_ENV"
           else
-            cp "$apk_path" output/SmartTube-Mobile-v22-DEBUG-TEST-ONLY.apk
-            echo "APK_ARTIFACT_NAME=SmartTube-Mobile-v22-DEBUG-TEST-ONLY" >> "$GITHUB_ENV"
+            cp "$apk_path" output/SmartTube-Mobile-v23-DEBUG-TEST-ONLY.apk
+            echo "APK_ARTIFACT_NAME=SmartTube-Mobile-v23-DEBUG-TEST-ONLY" >> "$GITHUB_ENV"
           fi
           file output/*.apk
 
@@ -165,17 +169,17 @@ jobs:
       - name: Download signed APK artifact
         uses: actions/download-artifact@v4
         with:
-          name: SmartTube-Mobile-v22-ARM64-APK
+          name: SmartTube-Mobile-v23-ARM64-APK
           path: output
       - name: Stage release for signature verification
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v22 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "v22 is already published; increment the mobile version for the next release."
+          if gh release view v23 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v23 is already published; increment the mobile version for the next release."
           else
-            gh release create v22 output/SmartTube-Mobile-v22-ARM64.apk \
+            gh release create v23 output/SmartTube-Mobile-v23-ARM64.apk \
               --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-              --title 'SmartTube Mobile v22 - Verified Swedish and English news' \
-              --notes 'Adds live-verified Swedish business-news publishers EFN Ekonomikanalen and Dagens industri, preserving the fuller English breaking-news selection. Collects fresh news from multiple Swedish and English breaking-news publishers, filters old clips, satire and Thai results, deduplicates videos and limits each publisher. Targets up to 24 videos per language as current sources permit. Preserves playback recovery, related-video controls, temporary buffering, Rumble, sync and rollback. Live feed probes and automated tests are recorded in NEWS_FEED_FIX.md; actual device playback remains unverified.'
+              --title 'SmartTube Mobile v23 - Larger touch controls and in-app video links' \
+              --notes 'YouTube video links in descriptions now open directly in SmartTube, including timestamped links, Shorts and live videos. Larger phone controls, clearer icons and a wider seek target. Swipe either player row for more controls. Tap the info button at the left of the second row to open the description.'
           fi

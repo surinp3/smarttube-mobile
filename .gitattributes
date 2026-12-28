@@ -11,3 +11,5 @@ updater.patch -text
 updater-shared.patch -text
 rumble-tv.patch -text
 tv-home-badges.patch -text
+description-touch.patch -text
+description-media.patch -text

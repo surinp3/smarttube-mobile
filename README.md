@@ -2,7 +2,11 @@
 
 Mobile-friendly Android phone edition of [SmartTube](https://github.com/yuliskov/SmartTube).
 
-Version **v22** opens on YouTube Home. Use the YouTube and Rumble icons in the header to switch the mobile feed. Home shows 19 videos at a time. Tap **Show more** for up to 19 more.
+Version **v23** opens on YouTube Home. YouTube video links in descriptions now open directly in SmartTube, including timestamped links, Shorts and live videos.
+
+Larger phone controls, clearer icons and a wider seek target. Swipe either player row for more controls. Tap the info button at the left of the second row to open the description.
+
+Use the YouTube and Rumble icons in the header to switch the mobile feed. Home shows 19 videos at a time. Tap **Show more** for up to 19 more.
 
 - Player suggestions prioritize the watched subject, with channel as a tie-breaker.
 - News fills from fresh Swedish/Sweden and English breaking-news publisher searches,
