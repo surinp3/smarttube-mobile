@@ -1010,3 +1010,28 @@ index 0000000..6e4a615
 +        assertEquals(3723000, DescriptionVideo.parse("https://youtu.be/aB_3456-901?t=1h2m3s").timeMs);
 +    }
 +}
+diff --git a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/dialogs/AppDialogFragment.java b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/dialogs/AppDialogFragment.java
+index 1b4a6bb..a3b384a 100644
+--- a/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/dialogs/AppDialogFragment.java
++++ b/smarttubetv/src/main/java/com/liskovsoft/smartyoutubetv2/tv/ui/dialogs/AppDialogFragment.java
+@@ -58,6 +58,20 @@ public class AppDialogFragment extends LeanbackSettingsFragment implements AppDi
+         mManager = new AppPreferenceManager(getActivity());
+     }
+ 
++    @Override
++    public void onViewCreated(View view, Bundle state) {
++        super.onViewCreated(view, state);
++        if ("app.smarttube.mobile".equals(view.getContext().getPackageName())) {
++            // Leanback fixes the pane at 360dp, cropping links on smaller windows and after rotation.
++            View pane = view.findViewById(R.id.settings_preference_fragment_container);
++            int preferred = pane.getLayoutParams().width;
++            view.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
++                int width = Math.min(preferred, right - left);
++                if (width > 0 && width != pane.getLayoutParams().width) ViewUtil.setWidth(pane, width);
++            });
++        }
++    }
++
+     @Override
+     public void onPause() {
+         super.onPause();
